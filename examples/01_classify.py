@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Classify a wide table: fit, predict and cross-validate, as with any scikit-learn classifier.
 
     python examples/01_classify.py                 # leukemia (72 patients, 7129 genes), downloaded from OpenML

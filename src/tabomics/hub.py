@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Published models, downloaded from Hugging Face.
 
 Each name points to a fixed commit of its Hugging Face repository and to the SHA-256 of its weights, never to

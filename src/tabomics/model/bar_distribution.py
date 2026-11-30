@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 # The mean of the full-support bar distribution follows FullSupportBarDistribution.mean of the PFNs library
 # (https://github.com/automl/PFNs, Apache License 2.0), reimplemented here to avoid that dependency.
 """Regression output: a distribution over buckets of the standardized target."""

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 # Derived from TFM-Playground's TabICLPriorDataLoader (Copyright 2025 Prior Labs GmbH, AutoML Freiburg and Alexander
 # Pfefferle, Apache License 2.0; see LICENSES/Apache-2.0-TFM-Playground.txt). Modified: TabOmics' graph prior only,
 # generation in parallel workers, fixed seeds per epoch and worker, categorical masks.

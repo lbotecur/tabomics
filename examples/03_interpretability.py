@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Which columns does the model use? Feature importance from the attention of the label to each column.
 
     python examples/03_interpretability.py         # leukemia: the top genes; writes importance.csv

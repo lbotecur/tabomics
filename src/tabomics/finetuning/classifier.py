@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """A classifier that fine-tunes the model on its training rows before predicting, as a scikit-learn estimator."""
 
 from __future__ import annotations

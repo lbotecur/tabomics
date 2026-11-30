@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 # Derived from TFM-Playground's train() (Copyright 2025 Prior Labs GmbH, AutoML Freiburg and Alexander Pfefferle,
 # Apache License 2.0; see LICENSES/Apache-2.0-TFM-Playground.txt). Modified: TabOmics' prior loader and
 # augmentations, mixed precision, gradient clipping, warmup, snapshots, step log, resuming; classification only.

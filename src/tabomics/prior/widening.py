@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Augmentations of a batch of prior tables during training: widening, sparse columns and missing values.
 
 Synthetic tables have tens of columns; omics tables have thousands, strongly correlated, few of them informative.

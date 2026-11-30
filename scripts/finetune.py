@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Fine-tunes a model on real tables: a model for a domain, to be used on other tables.
 
     # v2.5 fine-tuned on your own tables (CSV, label in --target or the last column)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Fine-tune the pretrained model on real tables, and compare it with the model as published.
 
     python examples/05_finetune.py --device cuda      # leukemia; a few minutes on a GPU

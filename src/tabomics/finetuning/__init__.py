@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Fine-tuning a pretrained model on real tables: episodes, the fine-tuning loop and early stopping."""
 
 from tabomics.finetuning.classifier import FineTunedClassifier

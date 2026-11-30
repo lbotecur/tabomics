@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Training recipes: everything a pretraining stage needs, in one JSON file (configs/).
 
 A recipe has four sections: "model" (TabOmicsConfig: the architecture, which anyone can change for their own
