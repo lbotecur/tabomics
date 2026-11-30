@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Embeddings and feature importance of the training rows, comparable with those of the test rows."""
 
 from __future__ import annotations

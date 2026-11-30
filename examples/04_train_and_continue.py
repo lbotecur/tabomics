@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Pretrain a small TabOmics of your own on synthetic tables, then continue training it with something changed.
 
     python examples/04_train_and_continue.py --device cuda      # ~15 minutes on a GPU

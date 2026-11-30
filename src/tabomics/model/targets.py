@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Standardization of regression targets, shared by training (torch, batched) and inference (NumPy).
 
 Both paths must standardize identically, or the model would be trained and queried on different scales. Spec:

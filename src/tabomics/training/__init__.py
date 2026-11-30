@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Pretraining TabOmics on synthetic tables: the training loop and the recipes (configs/) of each stage."""
 
 from tabomics.training.recipe import PriorSettings, Recipe, TrainingSettings

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Fine-tuning a pretrained model on real tables, with early stopping on held-out rows.
 
 The model keeps its task: it still classifies the query rows of a table from its context rows, in one forward pass.

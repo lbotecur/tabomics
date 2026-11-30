@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Synthetic tables to pretrain TabOmics on.
 
 GraphPrior gives batches of tables from random causal graphs (TabICL's graph prior), by default in the form the

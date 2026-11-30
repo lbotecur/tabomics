@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Luis Bote-Curiel
+# Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 """Turns a training checkpoint (.pth) into a release directory, ready to upload to Hugging Face.
 
 Writes model.safetensors, config.json and a model card (README.md), reloads the release and checks that it gives
