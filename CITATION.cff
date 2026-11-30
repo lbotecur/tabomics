@@ -4,7 +4,6 @@ title: "TabOmics: A Small, Open Tabular Foundation Model for Wide Omics Data"
 version: "0.4.0"
 type: software
 authors:
-  - family-names: "Bote-Curiel"
-    given-names: "Luis"
+  - name: "IODA group (Universidad Rey Juan Carlos)"
 repository-code: "https://github.com/lbotecur/tabomics"
 license: GPL-3.0-or-later

@@ -9,7 +9,7 @@ description = "Tabular foundation model for wide omics data."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
-authors = [{ name = "Luis Bote-Curiel" }]
+authors = [{ name = "IODA group (Universidad Rey Juan Carlos)" }]
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
