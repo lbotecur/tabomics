@@ -208,3 +208,54 @@ def test_missing_values_are_handled(batch):
     x[0, 25, 3] = float("nan")
     with torch.no_grad():
         assert torch.isfinite(model(x, y, n)).all()
+
+
+def row_attention(model, x, y, n, num_mem_chunks=1):
+    with torch.no_grad():
+        out = model.run(x, y, n, num_mem_chunks=num_mem_chunks, return_row_attention=True)
+    return out.label_row_attention, out.feature_row_attention
+
+
+def test_row_attention_is_each_block_attention_between_rows():
+    model = small_model()
+    x, y, n = table()
+    inputs = []  # the test rows (queries) and training rows (keys) of the attention between rows of each block
+    hooks = [
+        block.self_attention_between_datapoints.register_forward_pre_hook(
+            lambda m, args: inputs.append((args[0], args[1])) if args[0].shape[1] == 10 else None
+        )
+        for block in model.transformer_blocks
+    ]
+    label, features = row_attention(model, x, y, n)
+    for hook in hooks:
+        hook.remove()
+    assert label.shape == features.shape == (2, 2, 10, 20)  # tables, blocks, test rows, training rows
+    columns = 8  # 7 features and the label
+    for b, (block, (test, train)) in enumerate(zip(model.transformer_blocks, inputs, strict=True)):
+        full = block.self_attention_between_datapoints(test, train, train, need_weights=True)[1]  # (2 * 8, 10, 20)
+        full = full.view(2, columns, 10, 20)
+        assert torch.allclose(label[:, b], full[:, -1], atol=1e-6)
+        assert torch.allclose(features[:, b], full[:, :-1].mean(dim=1), atol=1e-6)
+    assert torch.allclose(label.sum(-1), torch.ones(2, 2, 10), atol=1e-5)
+
+
+def test_row_attention_does_not_depend_on_chunks_nor_on_other_test_rows():
+    model = small_model()
+    x, y, n = table()
+    label, features = row_attention(model, x, y, n)
+    label3, features3 = row_attention(model, x, y, n, num_mem_chunks=3)
+    assert torch.allclose(label, label3, atol=1e-6) and torch.allclose(features, features3, atol=1e-6)
+    alone, _ = row_attention(model, x[:, : n + 1], y, n)  # only the first test row
+    assert torch.allclose(alone[:, :, 0], label[:, :, 0], atol=1e-5)
+    with pytest.raises(ValueError):
+        row_attention(model, x[:, :n], y, n)
+
+
+def test_row_attention_in_low_memory_mode():
+    model = small_model()
+    x, y, n = table()
+    label, features = row_attention(model, x, y, n)
+    model.set_low_memory(True)
+    low_label, low_features = row_attention(model, x, y, n, num_mem_chunks=2)
+    model.set_low_memory(False)
+    assert torch.allclose(label, low_label, atol=1e-5) and torch.allclose(features, low_features, atol=1e-5)

@@ -2,7 +2,8 @@
 # Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 # Derived from nanoTabPFN (TFM-Playground, Copyright 2025 Prior Labs GmbH, AutoML Freiburg and Alexander
 # Pfefferle, Apache License 2.0; see LICENSES/Apache-2.0-TFM-Playground.txt). Modified: missing-value channel,
-# configurable feature clip, test-row indicator for the targets, low-memory inference, label-attention capture.
+# configurable feature clip, test-row indicator for the targets, low-memory inference, label-attention capture,
+# row-attention capture.
 """Building blocks of TabOmicsModel: input encoders, the transformer block and the decoder.
 
 Shapes use B for tables in a batch, R for rows (training rows first, then test rows), C for columns and E for
@@ -172,6 +173,36 @@ def label_attention_weights(attention: nn.MultiheadAttention, x: torch.Tensor) -
     return weights.mean(dim=1)[:, 0, :]
 
 
+def row_attention_weights(attention: nn.MultiheadAttention, query: torch.Tensor, key: torch.Tensor) -> torch.Tensor:
+    """Attention of the query rows to the key rows, averaged over heads, within each slice.
+
+    Equals the head-averaged weights of attention(query, key, key, need_weights=True).
+
+    Args:
+        attention: The attention between rows of a block.
+        query: Shape (N, Q, E): the test rows of N column slices.
+        key: Shape (N, K, E): the training rows of the same slices.
+
+    Returns:
+        Shape (N, Q, K); each row sums to 1.
+    """
+    n, q_rows, e = query.shape
+    k_rows = key.shape[1]
+    h = attention.num_heads
+    d = e // h
+    w_q, w_k, _ = attention.in_proj_weight.chunk(3)
+    b_q, b_k, _ = attention.in_proj_bias.chunk(3)
+    q = F.linear(query, w_q, b_q).view(n, q_rows, h, d).transpose(1, 2)  # (N, H, Q, d)
+    k = F.linear(key, w_k, b_k).view(n, k_rows, h, d).transpose(1, 2)  # (N, H, K, d)
+    weights = torch.softmax(q @ k.transpose(-1, -2) / math.sqrt(d), dim=-1)  # (N, H, Q, K)
+    return weights.mean(dim=1)
+
+
+# Most elements of the (slices, heads, test rows, training rows) weights computed at once when the row attention of
+# the feature columns is summed (see TransformerBlock.forward): about 256 MB in float32.
+ROW_ATTENTION_ELEMENTS = 2**26
+
+
 def _no_fast_path(key: torch.Tensor, value: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Key and value as new views of the same data, so that query, key and value are distinct tensor objects.
 
@@ -207,6 +238,11 @@ class TransformerBlock(nn.Module):
         # keep activations in the dtype of the input (bf16 under autocast) instead of full-size fp32 tensors.
         # Needed for tables with tens of thousands of columns; as accurate as the normal path.
         self.low_memory = False
+        # Set by forward(return_row_attention=True): the attention of each test row to each training row in this
+        # block, averaged over the heads, in the label column (label_row_attention) and averaged over the feature
+        # columns (feature_row_attention), each of shape (B, R - train_size, train_size); None otherwise.
+        self.label_row_attention: torch.Tensor | None = None
+        self.feature_row_attention: torch.Tensor | None = None
 
     def forward(
         self,
@@ -214,6 +250,7 @@ class TransformerBlock(nn.Module):
         train_size: int,
         num_mem_chunks: int = 1,
         return_label_attention: bool = False,
+        return_row_attention: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         """Applies the block.
 
@@ -223,6 +260,11 @@ class TransformerBlock(nn.Module):
             num_mem_chunks: Pieces the memory-heavy steps are split into (inference only, see apply_in_chunks).
             return_label_attention: Also return the label column's attention to every column, for each test row,
                 averaged over the heads.
+            return_row_attention: Also keep, in label_row_attention and feature_row_attention, the attention of
+                each test row to each training row (inference only). The label column of a test row gathers what
+                its prediction is built from, so its attention to the training rows is which training rows the
+                prediction draws on; the mean over the feature columns is how similar the rows are column by
+                column.
 
         Returns:
             The new embeddings, shape (B, R, C, E), and the label attention of each test row, shape
@@ -276,8 +318,33 @@ class TransformerBlock(nn.Module):
 
         # attention between rows, in each column
         x = x.transpose(1, 2).reshape(batch_size * num_columns, num_rows, embedding_size)
+        if return_row_attention:
+            if num_test == 0:
+                raise ValueError("no test rows to compute the row attention of")
+            label_rows = torch.zeros(batch_size, num_test, train_size, device=x.device)
+            feature_rows = torch.zeros(batch_size, num_test, train_size, device=x.device)
+        offset[0] = 0  # index of the first (table, column) slice of the current chunk
+
+        def keep_row_attention(inp: torch.Tensor) -> None:
+            # The slices of x are ordered (table, column), the label column last in every table.
+            attention = self.self_attention_between_datapoints
+            index = torch.arange(offset[0], offset[0] + inp.shape[0], device=inp.device)
+            tables, columns = index // num_columns, index % num_columns
+            label = columns == num_columns - 1
+            if label.any():
+                weights = row_attention_weights(attention, inp[label, train_size:], inp[label, :train_size])
+                label_rows[tables[label]] = weights.float()
+            features = torch.nonzero(~label).flatten()
+            step = max(1, ROW_ATTENTION_ELEMENTS // (attention.num_heads * num_test * train_size))
+            for start in range(0, len(features), step):
+                part = features[start : start + step]
+                weights = row_attention_weights(attention, inp[part, train_size:], inp[part, :train_size])
+                feature_rows.index_add_(0, tables[part], weights.float())
+            offset[0] += inp.shape[0]
 
         def between_rows(inp: torch.Tensor) -> torch.Tensor:
+            if return_row_attention:
+                keep_row_attention(inp)
             # A new slice for each of query, key and value: distinct objects (no fast path, see _no_fast_path),
             # taken as when the published models were trained, so that gradients are the same bit for bit.
             train_out = self.self_attention_between_datapoints(
@@ -289,6 +356,11 @@ class TransformerBlock(nn.Module):
             return residual_norm(self.norm2, torch.cat([train_out, test_out], dim=1) + inp, inp)
 
         x = apply_in_chunks(between_rows, x, num_mem_chunks)
+        if return_row_attention:
+            self.label_row_attention = label_rows
+            self.feature_row_attention = feature_rows / max(1, num_columns - 1)
+        else:
+            self.label_row_attention = self.feature_row_attention = None
         x = x.reshape(batch_size, num_columns, num_rows, embedding_size).transpose(2, 1)
         if not low_memory:
             x = self.norm2(x)

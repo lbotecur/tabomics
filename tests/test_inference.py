@@ -7,7 +7,13 @@ import torch
 from sklearn.base import clone
 from sklearn.model_selection import StratifiedKFold
 
-from tabomics import Classifier, Regressor, out_of_fold_embeddings, out_of_fold_feature_importance
+from tabomics import (
+    Classifier,
+    Regressor,
+    leave_one_out_row_attention,
+    out_of_fold_embeddings,
+    out_of_fold_feature_importance,
+)
 from tabomics.inference import FeaturePreprocessor
 from tabomics.model import TabOmicsConfig, TabOmicsModel
 from tabomics.model.bar_distribution import bar_distribution_mean
@@ -234,3 +240,34 @@ def test_mixed_precision_is_auto_by_default_everywhere():
     assert resolve_amp_dtype("bfloat16", torch.device("cpu")) == torch.bfloat16
     assert resolve_amp_dtype(torch.bfloat16, torch.device("cpu")) == torch.bfloat16
     assert resolve_amp_dtype(None, torch.device("cuda")) is None
+
+
+def test_row_attention_of_the_estimator():
+    X, y = data()
+    clf = Classifier(model=small_model(), device="cpu").fit(X[:60], y[:60])
+    label = clf.row_attention(X[60:])
+    assert label.shape == (20, 60) and np.allclose(label.sum(axis=1), 1.0, atol=1e-5)
+    blocks = clf.row_attention(X[60:], column="features", per_block=True)
+    assert blocks.shape == (2, 20, 60) and np.allclose(blocks.sum(axis=2), 1.0, atol=1e-5)
+    assert np.allclose(clf.row_attention(X[60:65]), label[:5], atol=1e-5)  # independent of the other test rows
+    ensemble = Classifier(model=small_model(), device="cpu", n_estimators=3).fit(X[:60], y[:60])
+    assert np.allclose(ensemble.row_attention(X[60:]).sum(axis=1), 1.0, atol=1e-5)
+    with pytest.raises(ValueError):
+        clf.row_attention(X[60:], column="rows")
+
+
+def test_leave_one_out_row_attention():
+    X, y = data(n=12)
+    clf = Classifier(model=small_model(), device="cpu")
+    attention, proba = leave_one_out_row_attention(clf, X, y, return_proba=True)
+    assert attention.shape == (12, 12) and np.isnan(np.diag(attention)).all()
+    assert np.allclose(np.nansum(attention, axis=1), 1.0, atol=1e-5)
+    expected = Classifier(model=small_model(), device="cpu").fit(X[1:], y[1:])
+    assert np.allclose(attention[0, 1:], expected.row_attention(X[:1])[0], atol=1e-5)
+    assert np.allclose(proba[0], expected.predict_proba(X[:1])[0], atol=1e-5)
+    assert len(clf.X_train_) == 12  # fitted on every row at the end
+    assert leave_one_out_row_attention(clf, X, y, per_block=True).shape == (2, 12, 12)
+    with pytest.raises(ValueError):
+        leave_one_out_row_attention(
+            Regressor(model=small_model(num_outputs=5000), device="cpu"), X, X[:, 0], return_proba=True
+        )

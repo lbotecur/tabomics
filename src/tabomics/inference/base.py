@@ -2,8 +2,8 @@
 # Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
 # Derived from nanoTabPFN (TFM-Playground, Copyright 2025 Prior Labs GmbH, AutoML Freiburg and Alexander
 # Pfefferle, Apache License 2.0; see LICENSES/Apache-2.0-TFM-Playground.txt). Modified: low-memory inference with an
-# automatic mode, feature clip and column permutation from the checkpoint, mixed precision, embeddings and
-# feature importance.
+# automatic mode, feature clip and column permutation from the checkpoint, mixed precision, embeddings,
+# feature importance and row attention.
 """What the classifier and the regressor share: loading the model, preprocessing, and one forward pass."""
 
 from __future__ import annotations
@@ -220,7 +220,8 @@ class TabOmicsEstimator(BaseEstimator):
         Args:
             X_test: Test rows, in the original columns.
             relabel_classes: Apply the members' class relabelling (off for embeddings, see embeddings()).
-            **extras: return_embeddings / return_label_attention, passed to TabOmicsModel.run.
+            **extras: return_embeddings / return_label_attention / return_row_attention, passed to
+                TabOmicsModel.run.
 
         Yields:
             Each member and its output.
@@ -238,7 +239,8 @@ class TabOmicsEstimator(BaseEstimator):
         Args:
             x: Training rows followed by test rows, preprocessed, shape (rows, columns).
             y_train: Training targets as the model reads them (class indices, or standardized values).
-            **extras: return_embeddings / return_label_attention, passed to TabOmicsModel.run.
+            **extras: return_embeddings / return_label_attention / return_row_attention, passed to
+                TabOmicsModel.run.
         """
         x = torch.from_numpy(x).unsqueeze(0).to(torch.float).to(self.device_)
         y = torch.from_numpy(np.asarray(y_train)).unsqueeze(0).to(torch.float).to(self.device_)
@@ -317,6 +319,36 @@ class TabOmicsEstimator(BaseEstimator):
         kept = self.preprocessor_.original_columns_
         scores[:, kept] = total[:, kept] / len(self.members_)
         return scores if per_row else scores.mean(axis=0)
+
+    def row_attention(self, X_test, column: str = "label", per_block: bool = False) -> np.ndarray:
+        """Attention of each test row to each training row, averaged over the heads (and the blocks).
+
+        In the label column, a test row's cell gathers, block after block, what its prediction is built from, and
+        attends to the label cells of the training rows: which training rows the prediction draws on. Averaged
+        over the feature columns, it is how much a test row attends to each training row column by column. Each
+        test row's weights sum to 1 in each block, and they do not depend on the other test rows (test rows only
+        attend to training rows). For every training row against all the others, use leave_one_out_row_attention.
+
+        The members of an ensemble reorder columns and relabel categories and classes, never the rows, so their
+        weights are averaged as they are.
+
+        Args:
+            X_test: Test rows.
+            column: "label" (the label column) or "features" (the mean over the feature columns).
+            per_block: Keep one matrix per block instead of their mean.
+
+        Returns:
+            Shape (test rows, training rows), in the order of X_test and of the training rows; with per_block,
+            (blocks, test rows, training rows).
+        """
+        if column not in ("label", "features"):
+            raise ValueError(f"column must be 'label' or 'features', got {column!r}")
+        total = 0.0
+        for _, out in self._passes(X_test, return_row_attention=True):
+            weights = out.label_row_attention if column == "label" else out.feature_row_attention
+            total = total + weights[0].cpu().numpy()  # (blocks, test rows, training rows)
+        weights = total / len(self.members_)
+        return weights if per_block else weights.mean(axis=0)
 
     def _default_model(self) -> str:
         raise ValueError("No model given.")

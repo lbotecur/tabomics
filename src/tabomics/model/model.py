@@ -68,11 +68,16 @@ class TabOmicsOutput:
         embeddings: Label-column embedding of every row (training and test), shape (B, R, E), if asked for.
         label_attention: Attention of the label column of each test row to each column (the label itself last),
             averaged over the heads and blocks, shape (B, R_test, C + 1), if asked for.
+        label_row_attention: Attention of each test row to each training row in the label column, averaged over
+            the heads, for each block: shape (B, L, R_test, N), L blocks, N training rows; if asked for.
+        feature_row_attention: The same, averaged over the feature columns; if asked for.
     """
 
     logits: torch.Tensor
     embeddings: torch.Tensor | None = None
     label_attention: torch.Tensor | None = None
+    label_row_attention: torch.Tensor | None = None
+    feature_row_attention: torch.Tensor | None = None
 
 
 class TabOmicsModel(nn.Module):
@@ -142,6 +147,7 @@ class TabOmicsModel(nn.Module):
         num_mem_chunks: int = 1,
         return_embeddings: bool = False,
         return_label_attention: bool = False,
+        return_row_attention: bool = False,
     ) -> TabOmicsOutput:
         """Classifies the test rows of a batch of tables.
 
@@ -152,12 +158,16 @@ class TabOmicsModel(nn.Module):
             num_mem_chunks: Pieces the memory-heavy steps are split into, at inference (1 in training).
             return_embeddings: Also return the label-column embedding of every row.
             return_label_attention: Also return, for each test row, the label column's attention to each column.
+            return_row_attention: Also return, for each block, the attention of each test row to each training
+                row, in the label column and averaged over the feature columns (inference only).
 
         Returns:
             The logits of the test rows, and the extras asked for.
         """
         if return_label_attention and x.shape[1] == train_size:
             raise ValueError("no test rows to compute the label attention of")
+        if return_row_attention and x.shape[1] == train_size:
+            raise ValueError("no test rows to compute the row attention of")
         if y_train.dim() < x.dim():
             y_train = y_train.unsqueeze(-1)
         cells = self.add_column_vectors(self.feature_encoder(x, train_size))
@@ -175,13 +185,22 @@ class TabOmicsModel(nn.Module):
                     table = table.to(torch.get_autocast_dtype(device_type))
                 table, _ = checkpoint(block, table, train_size, use_reentrant=False)
             else:
-                table, attention = block(table, train_size, num_mem_chunks, return_label_attention)
+                table, attention = block(
+                    table, train_size, num_mem_chunks, return_label_attention, return_row_attention
+                )
                 attentions.append(attention)
+        blocks = self.transformer_blocks
 
         return TabOmicsOutput(
             logits=self.decoder(table[:, train_size:, -1, :]),
             embeddings=table[:, :, -1, :].detach() if return_embeddings else None,
             label_attention=torch.stack(attentions).mean(dim=0) if return_label_attention else None,
+            label_row_attention=torch.stack([b.label_row_attention for b in blocks], 1)
+            if return_row_attention
+            else None,
+            feature_row_attention=(
+                torch.stack([b.feature_row_attention for b in blocks], 1) if return_row_attention else None
+            ),
         )
 
     def forward(self, x: torch.Tensor, y_train: torch.Tensor, train_size: int, num_mem_chunks: int = 1) -> torch.Tensor:

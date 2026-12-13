@@ -59,6 +59,19 @@ per_row = clf.feature_importance(X_test, per_row=True)  # (test rows, columns): 
 train_importance = out_of_fold_feature_importance(clf, X_train, y_train)  # every row scored as a test row
 ```
 
+**Row attention.** Which training rows each prediction draws on: the attention of each test row to each training
+row, averaged over heads and blocks, in the label column (`column="label"`, the default) or averaged over the feature
+columns (`column="features"`). Each test row's weights sum to 1 and do not depend on the other test rows. For every
+row against all the others, each row is predicted with all the others as context (one forward pass per row):
+
+```python
+from tabomics import leave_one_out_row_attention
+
+weights = clf.fit(X_train, y_train).row_attention(X_test)  # (test rows, training rows)
+per_block = clf.row_attention(X_test, per_block=True)  # (blocks, test rows, training rows)
+attention, proba = leave_one_out_row_attention(clf, X, y, return_proba=True)  # (rows, rows), NaN diagonal
+```
+
 **Large tables.** Tables of tens of thousands of columns fit on one GPU: inference runs in low-memory mode by
 default (`low_memory=True`) and splits each step in pieces (`num_mem_chunks=8`). Chunking does not change the results; the low-memory mode computes the same function, with different rounding under mixed precision.
 

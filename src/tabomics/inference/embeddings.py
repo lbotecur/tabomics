@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 IODA group (Universidad Rey Juan Carlos)
-"""Embeddings and feature importance of the training rows, comparable with those of the test rows."""
+"""Embeddings, feature importance and row attention of the training rows, comparable with those of test rows."""
 
 from __future__ import annotations
 
@@ -116,3 +116,51 @@ def out_of_fold_feature_importance(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # "Mean of empty slice": a column constant in every fold
         return np.nanmean(scores, axis=0)
+
+
+def leave_one_out_row_attention(
+    estimator: TabOmicsEstimator,
+    X_train,
+    y_train,
+    column: str = "label",
+    per_block: bool = False,
+    return_proba: bool = False,
+):
+    """Attention of every training row to every other one, each row predicted with all the others as context.
+
+    Row i is the test row of a forward pass whose context is every other row; its attention to them (see
+    row_attention) is row i of the result, and the diagonal is NaN. A row's weights sum to 1 (per block) over the
+    other rows. One forward pass per row; the estimator is fitted on all the rows at the end, ready to use.
+
+    Args:
+        estimator: A Classifier or Regressor.
+        X_train: Rows (array or DataFrame).
+        y_train: Their targets.
+        column: "label" or "features" (see row_attention).
+        per_block: One matrix per block instead of their mean.
+        return_proba: Classifier only: also return each row's predicted probabilities from the same context
+            (leave-one-out predictions), shape (rows, classes), columns in the order of the fitted classes_.
+
+    Returns:
+        Shape (rows, rows), or (blocks, rows, rows) with per_block, in the order of X_train; with return_proba,
+        the pair (attention, probabilities).
+    """
+    if return_proba and not isinstance(estimator, Classifier):
+        raise ValueError("return_proba needs a Classifier")
+    n = len(y_train)
+    labels = np.unique(np.asarray(y_train))
+    attention, proba = None, np.full((n, len(labels)), np.nan)
+    for i in range(n):
+        context = np.delete(np.arange(n), i)
+        estimator.fit(_rows(X_train, context), _rows(y_train, context))
+        query = _rows(X_train, np.array([i]))
+        weights = estimator.row_attention(query, column=column, per_block=True)[:, 0]  # (blocks, n - 1)
+        if attention is None:
+            attention = np.full((weights.shape[0], n, n), np.nan)
+        attention[:, i, context] = weights
+        if return_proba:
+            p = estimator.predict_proba(query)[0]
+            proba[i, np.searchsorted(labels, estimator.classes_)] = p  # a class absent from the context stays NaN
+    estimator.fit(X_train, y_train)
+    attention = attention if per_block else attention.mean(axis=0)
+    return (attention, proba) if return_proba else attention
